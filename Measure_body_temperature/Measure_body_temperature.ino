@@ -29,10 +29,15 @@ static bool  calMode     = false;
 static bool  envLocked   = false;
 static bool  bleShown    = false;
 
-static unsigned long lastFaceSampleMs  = 0;
-static uint8_t       faceSteadyCount   = 0;
-static unsigned long lastFaceTriggerMs = 0;
-static bool          tofAvailable      = false;
+static unsigned long lastFaceSampleMs = 0;
+static unsigned long faceHoldStartMs  = 0;
+static bool          faceHolding      = false;
+static bool          faceMustLeave    = false;   // đo xong phải lùi ra mới đo lượt mới
+static uint8_t       faceMissCount    = 0;
+static bool          tofAvailable     = false;
+
+static bool          resultActive     = false;   // đang giữ kết quả trên màn hình
+static unsigned long resultStartMs    = 0;
 
 static SanitizerState lastSanState = SanitizerState::IDLE;
 
@@ -81,7 +86,9 @@ static void runSelfTestAndReport(bool oledOk) {
 }
 
 static void setCalMode(bool on) {
-    calMode = on;
+    calMode      = on;
+    resultActive = false;
+    faceHolding  = false;
     showIdleScreen();
 }
 
@@ -117,14 +124,31 @@ static void sendResultToApp(ResultClass res, float bodyTemp) {
     ble.sendLine(line);
 }
 
-static void measureAndReport() {
+static bool faceInRange() {
+    uint16_t distMm;
+    return tof.readDistanceMm(distMm)
+        && distMm >= FACE_DIST_MIN_MM && distMm <= FACE_DIST_MAX_MM;
+}
+
+// autoTriggered: chờ đủ FACE_HOLD_MS rồi kiểm tra người đo còn đứng trong tầm;
+// nếu đã rời đi thì bỏ kết quả.
+static void measureAndReport(bool autoTriggered) {
     float skin, ambient;
     MeasureStatus status;
     takeMeasurement(sensor, skin, ambient, status);
 
+    if (autoTriggered) {
+        while (millis() - faceHoldStartMs < FACE_HOLD_MS) delay(1);
+        bool present = false;
+        for (uint8_t i = 0; i < FACE_MISS_LIMIT && !present; i++) present = faceInRange();
+        if (!present) return;
+        faceMustLeave = true;
+    }
+
     if (status == MeasureStatus::ENV_INVALID) {
         lastAmbient = ambient;
         envLocked   = true;
+        resultActive = false;
         showIdleScreen();
         return;
     }
@@ -142,7 +166,9 @@ static void measureAndReport() {
     float bodyTemp  = (status == MeasureStatus::OK) ? compensate(skin, ambient, cal) : 0;
     ResultClass res = classify(bodyTemp, cal.threshold, status);
     const char *err = (status == MeasureStatus::SENSOR_ERROR) ? "E1 CAM BIEN"
-                                                               : "E5 NGOAI DAI";
+                                                               : "CAO - DO LAI";
+    resultActive  = true;
+    resultStartMs = millis();
     indicators.showResult(res, bodyTemp, cal.threshold, ble.connected(), err);
     sendResultToApp(res, bodyTemp);
     lastTemp = bodyTemp;
@@ -191,33 +217,29 @@ void loop() {
     }
     buttonWasDown = buttonDown;
 
-    ble.reprobe();
+    // reprobe() có thể chặn 300 ms: không gọi khi đang bơm hoặc đang canh 1 s giữ yên.
+    if (san.state() != SanitizerState::DISPENSING && !faceHolding) ble.reprobe();
     bool wantCal = calMode;
     float oldThreshold = cal.threshold;
     ble.poll(cal, wantCal);
     if (wantCal != calMode) setCalMode(wantCal);
-    else if (cal.threshold != oldThreshold) showIdleScreen();
+    else if (cal.threshold != oldThreshold && !resultActive) showIdleScreen();
 
     if (tofAvailable && !calMode && !envLocked
         && millis() - lastFaceSampleMs >= FACE_SAMPLE_INTERVAL_MS) {
 
         lastFaceSampleMs = millis();
-        uint16_t distMm;
-        bool readOk = tof.readDistanceMm(distMm);
 
-        if (readOk && distMm >= FACE_DIST_MIN_MM && distMm <= FACE_DIST_MAX_MM) {
-            faceSteadyCount++;
-        } else {
-            faceSteadyCount = 0;
-        }
-
-        if (faceSteadyCount >= FACE_STABLE_SAMPLES
-            && !measureRequested
-            && millis() - lastFaceTriggerMs >= FACE_LOCKOUT_MS) {
-
-            measureRequested  = true;
-            faceSteadyCount   = 0;
-            lastFaceTriggerMs = millis();
+        if (faceInRange()) {
+            faceMissCount = 0;
+            if (!faceHolding && !faceMustLeave && !resultActive
+                && san.state() != SanitizerState::DISPENSING) {
+                faceHolding     = true;
+                faceHoldStartMs = lastFaceSampleMs;
+            }
+        } else if (faceMissCount < FACE_MISS_LIMIT && ++faceMissCount == FACE_MISS_LIMIT) {
+            faceHolding   = false;
+            faceMustLeave = false;
         }
     }
 
@@ -232,15 +254,27 @@ void loop() {
         lastSanState = san.state();
     }
 
-    if (measureRequested) {
+    // Phép đo chặn loop khoảng 0,4 s nên không đo khi bơm đang chạy (bơm sẽ tắt trễ).
+    bool pumping = (san.state() == SanitizerState::DISPENSING);
+    bool holdReady = faceHolding && faceMissCount == 0
+                     && millis() - faceHoldStartMs >= FACE_SAMPLING_START_MS;
+
+    if (!pumping && (measureRequested || holdReady)) {
+        bool autoTriggered = !measureRequested;
         measureRequested = false;
         if (envLocked) {
             showIdleScreen();
         } else {
-            measureAndReport();
+            measureAndReport(autoTriggered);
         }
+        faceHolding      = false;
         lastIdlePacketMs = millis();
-    } else if (millis() - lastIdlePacketMs >= BLE_IDLE_PACKET_MS) {
+    } else if (resultActive) {
+        if (!pumping && millis() - resultStartMs >= RESULT_HOLD_MS) {
+            resultActive = false;
+            showIdleScreen();
+        }
+    } else if (!faceHolding && millis() - lastIdlePacketMs >= BLE_IDLE_PACKET_MS) {
         checkAmbient();
         lastIdlePacketMs = millis();
     }

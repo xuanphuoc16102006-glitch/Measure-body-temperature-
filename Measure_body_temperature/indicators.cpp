@@ -83,11 +83,19 @@ void Indicators::showResult(ResultClass result, float tempC, float threshold,
             small = "CANH BAO: SOT";
             break;
         case ResultClass::SUSPECT:
-            strcpy(big, "--.-C");
-            small = "Yeu cau do lai";
+            // tempC > 0: do duoc nhung thap hon than nhiet (vd. do long ban tay).
+            if (tempC > 0) {
+                formatTempC(big, tempC);
+                small = "THAP - DO LAI";
+            } else {
+                strcpy(big, "--.-C");
+                small = "Yeu cau do lai";
+            }
             break;
         default:
-            strcpy(big, "LOI");
+            // tempC > 0: do duoc nhung vuot TEMP_RANGE_MAX_C, van hien so.
+            if (tempC > 0) formatTempC(big, tempC);
+            else           strcpy(big, "LOI");
             small = errText;
             break;
     }

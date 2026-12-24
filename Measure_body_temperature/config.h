@@ -23,11 +23,17 @@
 
 #define BLE_REPROBE_INTERVAL_MS     5000
 
-#define FACE_DIST_MIN_MM            20
-#define FACE_DIST_MAX_MM           150
-#define FACE_STABLE_SAMPLES          3
+// Chu trinh tu dong (tong 6 s):
+//   0-1 s : giu trong tam < 10 cm, 8 mau nhiet do lay trong khoang 0.6-1.0 s
+//   1-6 s : giu nguyen ket qua; dua tay vao thi bom chay 2.5 s
+// Do xong phai lui ra khoi tam do thi moi nhan luot tiep theo.
+#define FACE_DIST_MIN_MM             1      // 0 = doc loi
+#define FACE_DIST_MAX_MM           100
 #define FACE_SAMPLE_INTERVAL_MS    100
-#define FACE_LOCKOUT_MS           5000
+#define FACE_MISS_LIMIT              3      // so lan doc hut lien tiep moi tinh la da roi di
+#define FACE_HOLD_MS              1000
+#define FACE_SAMPLING_START_MS     600
+#define RESULT_HOLD_MS            5000
 
 #define PIN_HAND_SENSOR               4
 #define HAND_DETECT_DEBOUNCE_MS     100
@@ -40,8 +46,8 @@
 #define WATER_LOW_CONFIRM_MS        800
 
 #define PIN_PUMP                      6
-#define PUMP_DURATION_MS           1500
-#define PUMP_COOLDOWN_MS           2500
+#define PUMP_DURATION_MS           2500
+#define PUMP_COOLDOWN_MS           1000
 
 #define SAMPLE_COUNT               8
 #define SAMPLE_WINDOW_MS            400
@@ -67,11 +73,11 @@
 #define BLE_IDLE_PACKET_MS           1000
 #define ALARM_LATENCY_MAX_MS         200
 
-#define LED_GREEN_ON_MS               3000
-#define LED_RED_ON_MS                 5000
+#define LED_GREEN_ON_MS               RESULT_HOLD_MS
+#define LED_RED_ON_MS                 RESULT_HOLD_MS
 #define LED_BLINK_PERIOD_MS           200
 #define BUZZER_ALARM_BEEP_HZ          3
-#define BUZZER_ALARM_DURATION_MS      5000
+#define BUZZER_ALARM_DURATION_MS      RESULT_HOLD_MS
 #define BUZZER_ERROR_DURATION_MS      1000
 
 #define BUTTON_DEBOUNCE_MS            50

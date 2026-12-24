@@ -42,11 +42,11 @@ Theo `config.h`, còi được nối **D10 (PB2)**, LED đỏ **D11 (PB3)** và 
 
 Nút FUNCTION dùng để bắt đầu đo bằng thao tác nhấn ngắn. Nhấn giữ nút khoảng **3 giây** để bật hoặc tắt chế độ hiệu chuẩn. Nút RESET khởi động lại thiết bị và chạy lại quá trình tự kiểm tra.
 
-Cảm biến VL53L0X hỗ trợ kích hoạt đo tự động khi phát hiện đối tượng trong phạm vi **2–15 cm** ổn định qua nhiều lần đọc. Sau mỗi lần kích hoạt tự động, hệ thống có thời gian chờ trước khi cho phép kích hoạt lại.
+Cảm biến VL53L0X hỗ trợ kích hoạt đo tự động khi đối tượng ở **dưới 10 cm** và giữ yên **1 giây**. Kết quả được giữ trên màn hình **5 giây**, tổng chu trình là **6 giây**. Người đo phải lùi ra khỏi tầm đo thì hệ thống mới nhận lượt tiếp theo.
 
 ## 6. Điều khiển bộ phận sát khuẩn
 
-Cảm biến hồng ngoại **E18-D80NK** phát hiện tay đưa vào. Khi tay được phát hiện ổn định, chương trình bật bơm trong khoảng **1,5 giây**, sau đó chờ **2,5 giây** trước chu kỳ kế tiếp. Người dùng phải rút tay ra trước khi hệ thống chấp nhận lần kích hoạt mới. Phần điều khiển này được triển khai trong `sanitizer.cpp`.
+Cảm biến hồng ngoại **E18-D80NK** phát hiện tay đưa vào. Khi tay được phát hiện ổn định, chương trình bật bơm (D6 = HIGH) trong khoảng **2,5 giây**, sau đó chờ **1 giây** trước chu kỳ kế tiếp. Người dùng phải rút tay ra trước khi hệ thống chấp nhận lần kích hoạt mới. Phần điều khiển này được triển khai trong `sanitizer.cpp`.
 
 ## 7. Giao tiếp Bluetooth BLE & Giám sát Web trực tuyến
 
