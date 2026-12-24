@@ -457,6 +457,9 @@
       readyText: "Sẵn sàng nhận dữ liệu đo...",
       alertFever: "🚨 CẢNH BÁO: THÂN NHIỆT VƯỢT NGƯỠNG!",
       alertNormal: "✅ Thân nhiệt bình thường",
+      alertRetry: "⚠️ Kết quả chưa ổn định, vui lòng đo lại",
+      alertError: "❌ Lỗi đo, vui lòng đo lại",
+      confirmClear: "Xóa toàn bộ nhật ký đo trên Đám mây? Không thể khôi phục.",
       thresholdLabel: "🔥 Ngưỡng cảnh báo sốt:",
       btnTestAlarm: "🔔 Thử còi",
       idTitle: "🎓 Định danh sinh viên",
@@ -513,6 +516,9 @@
       readyText: "Ready to receive temperature data...",
       alertFever: "🚨 ALERT: HIGH TEMPERATURE DETECTED!",
       alertNormal: "✅ Normal body temperature",
+      alertRetry: "⚠️ Unstable reading, please measure again",
+      alertError: "❌ Measurement error, please measure again",
+      confirmClear: "Delete all measurement logs from the Cloud? This cannot be undone.",
       thresholdLabel: "🔥 Fever threshold:",
       btnTestAlarm: "🔔 Test Alarm",
       idTitle: "🎓 Student Identification",
@@ -589,6 +595,11 @@
   }
 
   function t(key) { return i18n[currentLang][key] || key; }
+
+  // Tên (nhập tay, QR) và dữ liệu Cloud phải qua đây trước khi đưa vào innerHTML.
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
 
   function formatDisplayName(name) {
     if (name === "Khách vãng lai" || name === "Guest") return t("guestName");
@@ -801,6 +812,8 @@
       bleCharacteristic = await service.getCharacteristic(CHAR_UUID);
       await bleCharacteristic.startNotifications();
       bleCharacteristic.addEventListener('characteristicvaluechanged', handleBLEData);
+      receiveBuffer = "";
+      await syncFromCloud(); // tải nhật ký cũ trước, tránh ghi đè mất khi đẩy lượt đo đầu tiên
       isHostStation = true;
       document.getElementById('statusText').innerText = t("modeHost") + (bleDevice.name || "HM-10");
       document.getElementById('statusBadge').classList.add('status-connected');
@@ -826,9 +839,12 @@
     if (receiveBuffer.includes('\n')) {
       const lines = receiveBuffer.split('\n'); receiveBuffer = lines.pop();
       for (let line of lines) {
-        const match = line.trim().match(/[-+]?\d*\.\d+|\d+/);
-        if (match) {
-          const temp = parseFloat(match[0]);
+        // Chỉ ghi nhận dòng kết quả đo; bỏ qua TEMP,...,RAW (hiệu chuẩn), SANIT,... và phản hồi lệnh.
+        const match = line.match(/(?:Nhiet do|CANH BAO SOT):\s*(\d+(?:\.\d+)?)/);
+        if (line.includes("Ket qua chua on dinh")) showMeasureProblem("alertRetry");
+        else if (line.includes("Loi do nhiet do")) showMeasureProblem("alertError");
+        else if (match) {
+          const temp = parseFloat(match[1]);
           if (!isNaN(temp) && temp > 10 && temp < 60) {
             const nowTs = Date.now();
             recordAndSync(temp, nowTs, currentPerson);
@@ -860,7 +876,7 @@
   async function recordAndSync(temp, timestamp, personName) {
     const threshold = parseFloat(document.getElementById('feverThreshold').value) || 38.0;
     const isFever = temp >= threshold;
-    const timeStr = new Date(timestamp).toLocaleTimeString('vi-VN');
+    const timeStr = new Date(timestamp).toLocaleString('vi-VN');
 
     lastAlarmRecordId = `${timestamp}_${temp}`;
     updateMainDisplay(temp, true);
@@ -901,6 +917,15 @@
     } catch (e) {
       document.getElementById('syncTime').innerText = t("cloudLost");
     }
+  }
+
+  function showMeasureProblem(key) {
+    lastDisplayedTemp = null;
+    document.getElementById('tempValue').innerText = "--.- °C";
+    document.getElementById('tempValue').style.color = "var(--text-sub)";
+    document.getElementById('alertText').innerText = t(key);
+    document.getElementById('alertText').style.color = "var(--text-sub)";
+    document.getElementById('tempBox').classList.remove("fever-alert-box");
   }
 
   function updateMainDisplay(temp, triggerAlarmSound = false) {
@@ -966,9 +991,9 @@
     tbody.innerHTML = filtered.map(item => `
       <tr>
         <td>#${item.stt}</td>
-        <td>${item.time}</td>
-        <td style="color: var(--person-chip-text); font-weight: 700;">${formatDisplayName(item.person)}</td>
-        <td style="font-size: 15px; font-weight: 800;">${item.temp} °C</td>
+        <td>${escapeHtml(item.time)}</td>
+        <td style="color: var(--person-chip-text); font-weight: 700;">${escapeHtml(formatDisplayName(item.person))}</td>
+        <td style="font-size: 15px; font-weight: 800;">${escapeHtml(item.temp)} °C</td>
         <td>${item.isFever ? `<span class="tag-fever">${t("tagFever")}</span>` : `<span class="tag-ok">${t("tagNormal")}</span>`}</td>
         <td><button class="btn-row-del" onclick="deleteHistoryRow(${item.originalIndex})" title="${t("delRowTitle")}">✕</button></td>
       </tr>
@@ -976,6 +1001,7 @@
   }
 
   async function clearHistory() {
+    if (!confirm(t("confirmClear"))) return;
     historyData = [];
     renderTable();
     try {
@@ -988,7 +1014,7 @@
     if (historyData.length === 0) return alert(t("alertNoExport"));
     let csvContent = t("csvHeader");
     historyData.forEach((item, index) => {
-      csvContent += `${historyData.length - index},${item.time},"${formatDisplayName(item.person)}",${item.temp},${item.isFever ? t("csvFever") : t("csvNormal")}\n`;
+      csvContent += `${historyData.length - index},"${item.time}","${formatDisplayName(item.person).replace(/"/g, '""')}",${item.temp},${item.isFever ? t("csvFever") : t("csvNormal")}\n`;
     });
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }), link = document.createElement("a");
     link.href = URL.createObjectURL(blob); link.download = currentLang === "en" ? "Temperature_Logs.csv" : "Nhat_ky_do_than_nhiet.csv"; link.click();

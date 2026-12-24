@@ -22,9 +22,26 @@ Nhiệt độ sau đó được hiệu chỉnh theo hệ số hiệu chuẩn lư
 
 Kết quả được phân loại thành bình thường, cảnh báo, cần đo lại hoặc lỗi đo. Ngưỡng cảnh báo mặc định là **38 °C** và có thể thay đổi trong khoảng **35–40 °C**.
 
+| Nhiệt độ | Màn hình OLED |
+| :--- | :--- |
+| Dưới 35 °C | Số đo + `THAP - DO LAI` |
+| Từ 35 °C đến dưới ngưỡng | Số đo + `BINH THUONG` |
+| Từ ngưỡng đến 42,5 °C | Số đo + `CANH BAO: SOT` |
+| Trên 42,5 °C | Số đo + `CAO - DO LAI` |
+
+Mặc định `K1 = K2 = 0`, tức là thiết bị hiển thị nhiệt độ da. Cần so với nhiệt kế chuẩn để hiệu chuẩn trước khi dùng kết quả làm thân nhiệt.
+
 ## 3. Khởi động và tự kiểm tra
 
-Khi bật nguồn, thiết bị kiểm tra các thành phần chính: cảm biến MLX90614, màn hình OLED, dữ liệu EEPROM, module BLE và cảm biến khoảng cách VL53L0X. Nếu phát hiện vấn đề, chương trình hiển thị mã lỗi tương ứng trên màn hình để hỗ trợ kiểm tra phần cứng.
+Khi bật nguồn, thiết bị kiểm tra các thành phần chính: cảm biến MLX90614, màn hình OLED, dữ liệu EEPROM, module BLE và cảm biến khoảng cách VL53L0X. Nếu phát hiện vấn đề, chương trình hiển thị mã lỗi tương ứng trên màn hình để hỗ trợ kiểm tra phần cứng:
+
+| Mã | Ý nghĩa |
+| :---: | :--- |
+| E1 | Không tìm thấy MLX90614 |
+| E2 | Không tìm thấy OLED |
+| E3 | Dữ liệu EEPROM không hợp lệ (tự ghi lại giá trị mặc định) |
+| E4 | Module BLE không phản hồi lệnh AT (có thể do điện thoại/máy tính đang kết nối sẵn) |
+| E5 | Không tìm thấy VL53L0X (chỉ đo được bằng nút nhấn) |
 
 Dữ liệu ngưỡng và hệ số hiệu chuẩn được lưu trong EEPROM kèm mã kiểm tra CRC8. Nếu dữ liệu lưu không hợp lệ, chương trình sử dụng các giá trị mặc định.
 
@@ -50,7 +67,14 @@ Cảm biến hồng ngoại **E18-D80NK** phát hiện tay đưa vào. Khi tay �
 
 ## 7. Giao tiếp Bluetooth BLE & Giám sát Web trực tuyến
 
-Module BLE kết nối với Arduino qua UART phần cứng (`D0, D1`). Thiết bị gửi nhiệt độ, nhiệt độ môi trường, trạng thái kết quả đo và trạng thái bộ phận sát khuẩn ra bên ngoài, đồng thời hỗ trợ các lệnh xem ngưỡng hiện tại, thay đổi ngưỡng và cập nhật hệ số hiệu chuẩn trực tiếp vào EEPROM.
+Module BLE kết nối với Arduino qua UART phần cứng (`D0, D1`). Thiết bị gửi kết quả đo và trạng thái bộ phận sát khuẩn; nhiệt độ da và nhiệt độ môi trường chỉ được gửi trong chế độ hiệu chuẩn. Các lệnh hỗ trợ:
+
+| Lệnh | Chức năng |
+| :--- | :--- |
+| `GET_STATUS` | Xem ngưỡng sốt hiện tại |
+| `SET_THRESH=38.0` | Đặt ngưỡng sốt (35–40 °C), lưu vào EEPROM |
+| `CALIBRATE=<k1>,<k2>` | Đặt hệ số hiệu chuẩn (K1: 0–1, K2: −5 đến 5), lưu vào EEPROM |
+| `CAL_MODE=1` / `CAL_MODE=0` | Bật / tắt chế độ hiệu chuẩn |
 
 **Kiến trúc truyền dữ liệu lên hệ thống Web:**
 
@@ -82,7 +106,7 @@ Trước khi thực hiện phép đo, hệ thống cho phép quản lý và gán
 
 - **Chọn nhanh 1 chạm & Danh sách thả xuống:** Tích hợp sẵn danh sách thành viên nhóm (**Xuân Phước**, **Minh Nhân**, **Gia Phúc**, **Khách vãng lai**) để chọn nhanh chỉ với một lần bấm.
 - **Thêm, Xóa & Khôi phục danh bạ tùy chỉnh:** Cho phép nhập mới họ tên/MSSV để lưu vào bộ nhớ trình duyệt (`localStorage`), bấm nút **✕** ngay trên thẻ tên (hoặc nút **🗑️ Xóa tên**) để xóa sinh viên khỏi danh sách, và hỗ trợ nút **🔄 Khôi phục mặc định** khi cần.
-- **Tùy chỉnh ngưỡng cảnh báo sốt trên giao diện:** Cho phép điều chỉnh ngưỡng phân loại sốt ngay trên Web để theo dõi trực quan.
+- **Tùy chỉnh ngưỡng cảnh báo sốt trên giao diện:** Cho phép điều chỉnh ngưỡng phân loại sốt ngay trên Web để theo dõi trực quan. Ngưỡng này **chỉ áp dụng trên Web**, không đổi ngưỡng trong thiết bị (dùng lệnh `SET_THRESH`), nên cần đặt hai bên giống nhau.
 
 ## 9. Điểm danh tự động bằng mã QR qua Webcam
 
@@ -91,7 +115,7 @@ Trước khi thực hiện phép đo, hệ thống cho phép quản lý và gán
 
 ## 10. Đồng bộ đám mây đa thiết bị, Tìm kiếm & Xuất báo cáo Excel
 
-- **Đồng bộ toàn bộ nhật ký đo qua Firebase Cloud (`history.json`):** Máy tính nối Bluetooth đóng vai trò trạm phát (`Host Station`), tự động ghép cặp `[Thời gian + Tên người đo + Nhiệt độ + Trạng thái]` đẩy lên **Firebase Realtime Database**. Mọi điện thoại hoặc máy tính khác ở xa khi mở link Web sẽ tự động tải toàn bộ bảng lịch sử đo mới nhất mỗi **1,5 giây** (`Xem từ xa`).
+- **Đồng bộ toàn bộ nhật ký đo qua Firebase Cloud (`history.json`):** Máy tính nối Bluetooth đóng vai trò trạm phát (`Host Station`), tự động ghép cặp `[Thời gian + Tên người đo + Nhiệt độ + Trạng thái]` đẩy lên **Firebase Realtime Database**. Mọi điện thoại hoặc máy tính khác ở xa khi mở link Web sẽ tự động tải toàn bộ bảng lịch sử đo mới nhất mỗi **1,5 giây** (`Xem từ xa`). Nhật ký giữ tối đa **50 lượt đo** gần nhất.
 - **Tìm kiếm nhanh & Bộ lọc ca sốt:** Tích hợp thanh tìm kiếm tức thì theo tên sinh viên, MSSV hoặc thời gian đo; kèm nút lọc **🔥 Chỉ hiện ca sốt** (hiển thị bộ đếm số lượng ca sốt trực tiếp) giúp trích xuất nhanh các trường hợp cần lưu ý.
 - **Quản lý bản ghi & Xuất báo cáo Excel (`.csv`):** Hỗ trợ xóa lẻ từng dòng đo bị nhầm (tự động đồng bộ xóa lên Cloud), xóa làm mới toàn bộ nhật ký và xuất dữ liệu ra tệp CSV chuẩn UTF-8 hiển thị đầy đủ tiếng Việt trên Microsoft Excel.
 
@@ -105,11 +129,17 @@ Trước khi thực hiện phép đo, hệ thống cho phép quản lý và gán
 | LED đỏ | D11 / PB3 |
 | LED xanh | D12 / PB4 |
 | Cảm biến phát hiện tay | D4 |
-| Điều khiển bơm | D6 |
+| Điều khiển bơm (MOSFET IRLZ44N, mức HIGH = bật) | D6 |
 | Giao tiếp BLE | D0, D1 |
 | I2C cho MLX90614, OLED và VL53L0X | A4 (SDA), A5 (SCL) |
 
-## 12. Cấu trúc thư mục dự án
+## 12. Biên dịch và nạp firmware
+
+1. Cài **Arduino IDE** và thư viện **U8g2** (Library Manager).
+2. Mở `Measure_body_temperature/Measure_body_temperature.ino`, chọn board **Arduino Uno**.
+3. Rút module BLE khỏi **D0/D1** trước khi nạp, vì hai chân này dùng chung với cổng nạp. Nếu dùng chip ATmega328P rời, nạp trên bo Uno trước rồi mới cắm chip vào mạch chính.
+
+## 13. Cấu trúc thư mục dự án
 
 ```text
 Measure-body-temperature-/
