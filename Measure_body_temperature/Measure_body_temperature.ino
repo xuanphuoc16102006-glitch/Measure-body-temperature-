@@ -225,8 +225,9 @@ void loop() {
     }
     buttonWasDown = buttonDown;
 
-    // reprobe() có thể chặn 300 ms: không gọi khi đang bơm hoặc đang canh 1 s giữ yên.
-    if (san.state() != SanitizerState::DISPENSING && !faceHolding) ble.reprobe();
+    // reprobe() có thể chặn 300 ms: không gọi khi đang bơm, đang canh 1 s giữ yên
+    // hoặc đang báo kết quả (tiếng còi sẽ bị kéo dài).
+    if (san.state() != SanitizerState::DISPENSING && !faceHolding && !resultActive) ble.reprobe();
     bool wantCal = calMode;
     float oldThreshold = cal.threshold;
     ble.poll(cal, wantCal);

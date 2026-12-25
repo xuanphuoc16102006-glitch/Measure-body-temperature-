@@ -105,10 +105,26 @@ void Indicators::showResult(ResultClass result, float tempC, float threshold,
     _patternStartMs = millis();
     _patternActive  = true;
 
-    if (result == ResultClass::ALARM) {
-        digitalWrite(PIN_BUZZER, HIGH);
-    } else if (result == ResultClass::ERROR) {
-        digitalWrite(PIN_BUZZER, HIGH);
+    _sensorFault    = (result == ResultClass::ERROR && tempC <= 0);
+    digitalWrite(PIN_BUZZER, HIGH);   // moi kieu keu deu bat dau bang tieng tit
+}
+
+// count tieng tit, moi tieng dai onMs, cach nhau gapMs.
+static bool beeps(unsigned long ms, uint8_t count, uint16_t onMs, uint16_t gapMs) {
+    uint16_t step = onMs + gapMs;
+    return ms < (unsigned long)count * step && ms % step < onMs;
+}
+
+bool Indicators::buzzerOn(unsigned long elapsed) const {
+    if (_sensorFault) return elapsed < BUZZER_ERROR_DURATION_MS;
+    switch (_activePattern) {
+        case ResultClass::NORMAL:
+            return beeps(elapsed, 1, BEEP_SHORT_ON_MS, BEEP_SHORT_GAP_MS);
+        case ResultClass::ALARM:
+            return elapsed < BUZZER_ALARM_DURATION_MS
+                && beeps(elapsed % BEEP_ALARM_PERIOD_MS, 3, BEEP_ALARM_ON_MS, BEEP_ALARM_GAP_MS);
+        default:
+            return beeps(elapsed, 2, BEEP_SHORT_ON_MS, BEEP_SHORT_GAP_MS);
     }
 }
 
@@ -126,6 +142,7 @@ void Indicators::tick() {
     }
 
     if (!_patternActive) return;
+    digitalWrite(PIN_BUZZER, buzzerOn(elapsed) ? HIGH : LOW);
 
     switch (_activePattern) {
         case ResultClass::NORMAL:
@@ -135,13 +152,6 @@ void Indicators::tick() {
 
         case ResultClass::ALARM: {
             digitalWrite(PIN_LED_RED, elapsed < LED_RED_ON_MS ? HIGH : LOW);
-            bool beepPhase = (elapsed % (1000 / BUZZER_ALARM_BEEP_HZ))
-                             < (500 / BUZZER_ALARM_BEEP_HZ);
-            if (elapsed < BUZZER_ALARM_DURATION_MS && beepPhase) {
-                digitalWrite(PIN_BUZZER, HIGH);
-            } else {
-                digitalWrite(PIN_BUZZER, LOW);
-            }
             if (elapsed >= LED_RED_ON_MS && elapsed >= BUZZER_ALARM_DURATION_MS)
                 _patternActive = false;
             break;
@@ -151,8 +161,6 @@ void Indicators::tick() {
         case ResultClass::ERROR: {
             bool blinkOn = (elapsed % LED_BLINK_PERIOD_MS) < (LED_BLINK_PERIOD_MS / 2);
             digitalWrite(PIN_LED_RED, blinkOn ? HIGH : LOW);
-            if (_activePattern == ResultClass::ERROR)
-                digitalWrite(PIN_BUZZER, elapsed < BUZZER_ERROR_DURATION_MS ? HIGH : LOW);
             break;
         }
     }
