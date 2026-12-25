@@ -56,12 +56,7 @@ Màn hình OLED hiển thị nhiệt độ, trạng thái đo, ngưỡng cảnh 
 - **LED đỏ và còi:** cảnh báo khi nhiệt độ đạt hoặc vượt ngưỡng.
 - **LED đỏ nhấp nháy:** báo kết quả chưa ổn định hoặc xảy ra lỗi đo.
 
-| Kết quả | Tiếng còi |
-| :--- | :--- |
-| Bình thường | 1 tiếng tít ngắn |
-| Cần đo lại (thấp, quá cao, chưa ổn định) | 2 tiếng tít ngắn |
-| Sốt | 3 tiếng tít nhanh rồi nghỉ, lặp lại trong 5 giây |
-| Lỗi cảm biến | 1 tiếng dài 0,8 giây |
+Trong các kết quả đo, còi **chỉ kêu khi sốt**: 3 tiếng tít nhanh rồi nghỉ, lặp lại trong 5 giây. Kết quả bình thường, cần đo lại hoặc lỗi cảm biến không kêu còi.
 
 Theo `config.h`, còi được nối **D10 (PB2)**, LED đỏ **D11 (PB3)** và LED xanh **D12 (PB4)**.
 

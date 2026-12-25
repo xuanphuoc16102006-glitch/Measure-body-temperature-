@@ -105,27 +105,15 @@ void Indicators::showResult(ResultClass result, float tempC, float threshold,
     _patternStartMs = millis();
     _patternActive  = true;
 
-    _sensorFault    = (result == ResultClass::ERROR && tempC <= 0);
-    digitalWrite(PIN_BUZZER, HIGH);   // moi kieu keu deu bat dau bang tieng tit
+    digitalWrite(PIN_BUZZER, buzzerOn(0) ? HIGH : LOW);
 }
 
-// count tieng tit, moi tieng dai onMs, cach nhau gapMs.
-static bool beeps(unsigned long ms, uint8_t count, uint16_t onMs, uint16_t gapMs) {
-    uint16_t step = onMs + gapMs;
-    return ms < (unsigned long)count * step && ms % step < onMs;
-}
-
+// Chi keu khi sot: moi chu ky 3 tieng tit roi nghi.
 bool Indicators::buzzerOn(unsigned long elapsed) const {
-    if (_sensorFault) return elapsed < BUZZER_ERROR_DURATION_MS;
-    switch (_activePattern) {
-        case ResultClass::NORMAL:
-            return beeps(elapsed, 1, BEEP_SHORT_ON_MS, BEEP_SHORT_GAP_MS);
-        case ResultClass::ALARM:
-            return elapsed < BUZZER_ALARM_DURATION_MS
-                && beeps(elapsed % BEEP_ALARM_PERIOD_MS, 3, BEEP_ALARM_ON_MS, BEEP_ALARM_GAP_MS);
-        default:
-            return beeps(elapsed, 2, BEEP_SHORT_ON_MS, BEEP_SHORT_GAP_MS);
-    }
+    if (_activePattern != ResultClass::ALARM || elapsed >= BUZZER_ALARM_DURATION_MS) return false;
+    const uint16_t step = BEEP_ALARM_ON_MS + BEEP_ALARM_GAP_MS;
+    uint16_t phase = elapsed % BEEP_ALARM_PERIOD_MS;
+    return phase < 3 * step && phase % step < BEEP_ALARM_ON_MS;
 }
 
 void Indicators::tick() {

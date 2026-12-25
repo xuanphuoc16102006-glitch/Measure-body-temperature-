@@ -78,14 +78,11 @@
 #define LED_RED_ON_MS                 RESULT_HOLD_MS
 #define LED_BLINK_PERIOD_MS           200
 
-// Coi: binh thuong 1 tit | can do lai 2 tit | sot 3 tit lap lai | loi cam bien 1 tieng dai
-#define BEEP_SHORT_ON_MS              100
-#define BEEP_SHORT_GAP_MS             120
+// Coi chi keu khi sot: 3 tit nhanh roi nghi, lap lai. Cac ket qua khac chi bao bang den.
 #define BEEP_ALARM_ON_MS              150
 #define BEEP_ALARM_GAP_MS             100
 #define BEEP_ALARM_PERIOD_MS          1250
 #define BUZZER_ALARM_DURATION_MS      RESULT_HOLD_MS
-#define BUZZER_ERROR_DURATION_MS      800
 
 #define BUTTON_DEBOUNCE_MS            50
 #define BUTTON_HOLD_CALIBRATION_MS    3000

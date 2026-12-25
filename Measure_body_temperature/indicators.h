@@ -32,7 +32,6 @@ private:
     unsigned long _patternStartMs  = 0;
     ResultClass   _activePattern   = ResultClass::NORMAL;
     bool          _patternActive   = false;
-    bool          _sensorFault     = false;   // khong co so do: keu 1 tieng dai
 
     bool buzzerOn(unsigned long elapsed) const;
 
