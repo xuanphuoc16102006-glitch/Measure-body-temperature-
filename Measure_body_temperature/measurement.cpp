@@ -7,10 +7,6 @@ bool takeMeasurement(MLX90614 &sensor, float &outSkinC, float &outAmbientC,
         outStatus = MeasureStatus::SENSOR_ERROR;
         return false;
     }
-    if (outAmbientC < AMBIENT_MIN_C || outAmbientC > AMBIENT_MAX_C) {
-        outStatus = MeasureStatus::ENV_INVALID;
-        return false;
-    }
 
     float samples[SAMPLE_COUNT];
     for (uint8_t i = 0; i < SAMPLE_COUNT; i++) {
@@ -32,15 +28,17 @@ bool takeMeasurement(MLX90614 &sensor, float &outSkinC, float &outAmbientC,
         samples[j + 1] = key;
     }
 
+    // Tinh truoc khi xet do dao dong: ket qua chua on dinh van co so de gui len web.
+    float sum = 0;
+    for (uint8_t i = 1; i < SAMPLE_COUNT - 1; i++) sum += samples[i];
+    outSkinC = sum / TRIMMED_COUNT;
+
     float spread = samples[SAMPLE_COUNT - 1] - samples[0];
     if (spread > MAX_SAMPLE_SPREAD_C) {
         outStatus = MeasureStatus::SUSPECT_SPREAD;
         return false;
     }
 
-    float sum = 0;
-    for (uint8_t i = 1; i < SAMPLE_COUNT - 1; i++) sum += samples[i];
-    outSkinC = sum / TRIMMED_COUNT;
     outStatus = MeasureStatus::OK;
     return true;
 }
@@ -51,8 +49,7 @@ float compensate(float skinC, float ambientC, const CalibrationData &cal) {
 
 ResultClass classify(float bodyTempC, float threshold, MeasureStatus status) {
     if (status == MeasureStatus::SUSPECT_SPREAD) return ResultClass::SUSPECT;
-    if (status == MeasureStatus::SENSOR_ERROR || status == MeasureStatus::ENV_INVALID)
-        return ResultClass::ERROR;
+    if (status == MeasureStatus::SENSOR_ERROR) return ResultClass::ERROR;
 
     if (bodyTempC < TEMP_SUSPECT_LOW_C) return ResultClass::SUSPECT;
     if (bodyTempC > TEMP_RANGE_MAX_C) return ResultClass::ERROR;

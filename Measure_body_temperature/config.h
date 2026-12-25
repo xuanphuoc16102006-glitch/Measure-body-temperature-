@@ -65,6 +65,7 @@
 #define THRESHOLD_STEP_C            0.1
 #define THRESHOLD_DEFAULT_C         38.0
 
+// Ngoai khoang nay van do va gui so, chi kem canh bao moi truong.
 #define AMBIENT_MIN_C                16.0
 #define AMBIENT_MAX_C                35.0
 

@@ -12,7 +12,7 @@ Thiết bị đo nhiệt độ bằng cảm biến hồng ngoại **MLX90614**, 
 
 ## 2. Đo và xử lý nhiệt độ
 
-Cảm biến MLX90614 đọc nhiệt độ vật thể và nhiệt độ môi trường. Trước khi đo, chương trình kiểm tra nhiệt độ môi trường; nếu nằm ngoài khoảng **16–35 °C**, thiết bị khóa chức năng đo và thông báo trạng thái trên OLED.
+Cảm biến MLX90614 đọc nhiệt độ vật thể và nhiệt độ môi trường. Nếu nhiệt độ môi trường nằm ngoài khoảng **16–35 °C**, thiết bị vẫn đo và gửi kết quả, đồng thời kèm cảnh báo trên OLED và trên web vì số đo có thể kém chính xác.
 
 Mỗi lần đo lấy **8 mẫu trong khoảng 400 ms**. Chương trình sắp xếp các mẫu, loại bỏ giá trị cao nhất và thấp nhất, rồi tính trung bình 6 mẫu còn lại. Nếu độ chênh giữa mẫu cao nhất và thấp nhất vượt **1 °C**, kết quả được xem là chưa ổn định và yêu cầu đo lại.
 
@@ -28,6 +28,9 @@ Kết quả được phân loại thành bình thường, cảnh báo, cần đo
 | Từ 35 °C đến dưới ngưỡng | Số đo + `BINH THUONG` |
 | Từ ngưỡng đến 42,5 °C | Số đo + `CANH BAO: SOT` |
 | Trên 42,5 °C | Số đo + `CAO - DO LAI` |
+| Các mẫu chênh nhau quá 1 °C | Số đo + `CHUA ON DINH` |
+
+Mọi số đo đọc được đều gửi lên web, kể cả khi thấp, quá cao hoặc chưa ổn định. Các trường hợp này được gắn nhãn cần đo lại, không tính là bình thường hay sốt. Chỉ khi cảm biến lỗi thì không có số.
 
 Mặc định `K1 = K2 = 0`, tức là thiết bị hiển thị nhiệt độ da. Cần so với nhiệt kế chuẩn để hiệu chuẩn trước khi dùng kết quả làm thân nhiệt.
 

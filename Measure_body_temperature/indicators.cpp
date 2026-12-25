@@ -83,10 +83,10 @@ void Indicators::showResult(ResultClass result, float tempC, float threshold,
             small = "CANH BAO: SOT";
             break;
         case ResultClass::SUSPECT:
-            // tempC > 0: do duoc nhung thap hon than nhiet (vd. do long ban tay).
+            // tempC > 0: do duoc nhung thap hon than nhiet hoac cac mau dao dong.
             if (tempC > 0) {
                 formatTempC(big, tempC);
-                small = "THAP - DO LAI";
+                small = errText;
             } else {
                 strcpy(big, "--.-C");
                 small = "Yeu cau do lai";

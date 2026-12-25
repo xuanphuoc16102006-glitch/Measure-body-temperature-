@@ -26,7 +26,7 @@ static unsigned long lastIdlePacketMs = 0;
 static float lastTemp    = 0;
 static float lastAmbient = 0;
 static bool  calMode     = false;
-static bool  envLocked   = false;
+static bool  envWarn     = false;   // môi trường ngoài khoảng: vẫn đo, chỉ cảnh báo
 static bool  bleShown    = false;
 
 static unsigned long lastFaceSampleMs = 0;
@@ -42,13 +42,13 @@ static unsigned long resultStartMs    = 0;
 static SanitizerState lastSanState = SanitizerState::IDLE;
 
 static void showIdleScreen() {
-    if (envLocked) {
+    if (calMode) {
+        indicators.showScreen("CAL", "Hieu chuan", cal.threshold, ble.connected());
+    } else if (envWarn) {
         char t[10], small[17];
         formatTempC(t, lastAmbient);
         snprintf(small, sizeof(small), "Moi truong %s", t);
-        indicators.showScreen("KHOA DO", small, cal.threshold, ble.connected());
-    } else if (calMode) {
-        indicators.showScreen("CAL", "Hieu chuan", cal.threshold, ble.connected());
+        indicators.showScreen("SAN SANG", small, cal.threshold, ble.connected());
     } else {
         indicators.showScreen("SAN SANG", "Nhan nut / lai gan", cal.threshold, ble.connected());
     }
@@ -92,19 +92,23 @@ static void setCalMode(bool on) {
     showIdleScreen();
 }
 
-static void checkAmbient() {
-    float ambient;
-    if (!sensor.readAmbientTempC(ambient)) return;
+// Trả về true nếu trạng thái cảnh báo môi trường vừa thay đổi.
+static bool updateAmbient(float ambient) {
     lastAmbient = ambient;
     bool outOfRange = ambient < AMBIENT_MIN_C || ambient > AMBIENT_MAX_C;
-    if (outOfRange != envLocked) {
-        envLocked = outOfRange;
-        showIdleScreen();
-    }
+    bool changed = (outOfRange != envWarn);
+    envWarn = outOfRange;
+    return changed;
 }
 
-static void sendResultToApp(ResultClass res, float bodyTemp) {
-    char t[8], th[8], line[48];
+static void checkAmbient() {
+    float ambient;
+    if (sensor.readAmbientTempC(ambient) && updateAmbient(ambient)) showIdleScreen();
+}
+
+// Cảm biến đọc được bao nhiêu độ cũng gửi kèm số; phần chữ sau dấu gạch cho web biết cần đo lại.
+static void sendResultToApp(ResultClass res, float bodyTemp, MeasureStatus status) {
+    char t[8], th[8], line[72];
     dtostrf(bodyTemp, 1, 1, t);
     dtostrf(cal.threshold, 1, 1, th);
     switch (res) {
@@ -115,12 +119,20 @@ static void sendResultToApp(ResultClass res, float bodyTemp) {
             snprintf_P(line, sizeof(line), PSTR("Nhiet do: %s C - Binh thuong"), t);
             break;
         case ResultClass::SUSPECT:
-            snprintf_P(line, sizeof(line), PSTR("Ket qua chua on dinh, vui long do lai"));
+            if (status == MeasureStatus::SUSPECT_SPREAD)
+                snprintf_P(line, sizeof(line), PSTR("Nhiet do: %s C - Chua on dinh, do lai"), t);
+            else
+                snprintf_P(line, sizeof(line), PSTR("Nhiet do: %s C - Thap, do lai"), t);
             break;
         default:
-            snprintf_P(line, sizeof(line), PSTR("Loi do nhiet do"));
+            if (status == MeasureStatus::OK)
+                snprintf_P(line, sizeof(line), PSTR("Nhiet do: %s C - Cao, do lai"), t);
+            else
+                snprintf_P(line, sizeof(line), PSTR("Loi do nhiet do"));
             break;
     }
+    if (envWarn && status != MeasureStatus::SENSOR_ERROR)
+        strncat_P(line, PSTR(" [Moi truong]"), sizeof(line) - strlen(line) - 1);
     ble.sendLine(line);
 }
 
@@ -145,13 +157,7 @@ static void measureAndReport(bool autoTriggered) {
         faceMustLeave = true;
     }
 
-    if (status == MeasureStatus::ENV_INVALID) {
-        lastAmbient = ambient;
-        envLocked   = true;
-        resultActive = false;
-        showIdleScreen();
-        return;
-    }
+    if (status != MeasureStatus::SENSOR_ERROR) updateAmbient(ambient);
 
     if (calMode && status == MeasureStatus::OK) {
         char big[10], t[10], small[17];
@@ -163,14 +169,16 @@ static void measureAndReport(bool autoTriggered) {
         return;
     }
 
-    float bodyTemp  = (status == MeasureStatus::OK) ? compensate(skin, ambient, cal) : 0;
+    float bodyTemp  = (status == MeasureStatus::SENSOR_ERROR) ? 0 : compensate(skin, ambient, cal);
     ResultClass res = classify(bodyTemp, cal.threshold, status);
-    const char *err = (status == MeasureStatus::SENSOR_ERROR) ? "E1 CAM BIEN"
-                                                               : "CAO - DO LAI";
+    const char *err = "CAO - DO LAI";
+    if (status == MeasureStatus::SENSOR_ERROR)        err = "E1 CAM BIEN";
+    else if (status == MeasureStatus::SUSPECT_SPREAD) err = "CHUA ON DINH";
+    else if (res == ResultClass::SUSPECT)             err = "THAP - DO LAI";
     resultActive  = true;
     resultStartMs = millis();
     indicators.showResult(res, bodyTemp, cal.threshold, ble.connected(), err);
-    sendResultToApp(res, bodyTemp);
+    sendResultToApp(res, bodyTemp, status);
     lastTemp = bodyTemp;
 }
 
@@ -225,7 +233,7 @@ void loop() {
     if (wantCal != calMode) setCalMode(wantCal);
     else if (cal.threshold != oldThreshold && !resultActive) showIdleScreen();
 
-    if (tofAvailable && !calMode && !envLocked
+    if (tofAvailable && !calMode
         && millis() - lastFaceSampleMs >= FACE_SAMPLE_INTERVAL_MS) {
 
         lastFaceSampleMs = millis();
@@ -262,11 +270,7 @@ void loop() {
     if (!pumping && (measureRequested || holdReady)) {
         bool autoTriggered = !measureRequested;
         measureRequested = false;
-        if (envLocked) {
-            showIdleScreen();
-        } else {
-            measureAndReport(autoTriggered);
-        }
+        measureAndReport(autoTriggered);
         faceHolding      = false;
         lastIdlePacketMs = millis();
     } else if (resultActive) {

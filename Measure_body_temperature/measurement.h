@@ -5,12 +5,13 @@
 #include "mlx90614.h"
 #include "eeprom_store.h"
 
-enum class MeasureStatus { OK, SUSPECT_SPREAD, SENSOR_ERROR, ENV_INVALID };
+enum class MeasureStatus { OK, SUSPECT_SPREAD, SENSOR_ERROR };
 enum class ResultClass { SUSPECT, NORMAL, ALARM, ERROR };
 
-// Spec 5: 8 samples/400ms, trim min+max, average remaining 6, ambient-gated,
+// Spec 5: 8 samples/400ms, trim min+max, average remaining 6,
 // reject on >1.0C spread. Outputs the raw (uncompensated) skin temperature
-// and the ambient temperature. Returns false on any non-OK status.
+// and the ambient temperature. Returns false on any non-OK status;
+// outSkinC is still valid when the status is SUSPECT_SPREAD.
 bool takeMeasurement(MLX90614 &sensor, float &outSkinC, float &outAmbientC,
                       MeasureStatus &outStatus);
 

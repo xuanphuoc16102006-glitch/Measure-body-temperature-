@@ -312,6 +312,7 @@
     tr td:first-child { border-radius: 14px 0 0 14px; }
     tr td:last-child { border-radius: 0 14px 14px 0; }
     .tag-ok { background: var(--normal-bg); color: var(--normal-text); padding: 5px 12px; border-radius: 99px; font-weight: 700; font-size: 12px; }
+    .tag-retry { background: rgba(245, 158, 11, 0.16); color: #d97706; padding: 5px 12px; border-radius: 99px; font-weight: 700; font-size: 12px; white-space: nowrap; }
     .tag-fever { background: var(--fever-bg); color: var(--fever-text); padding: 5px 12px; border-radius: 99px; font-weight: 700; font-size: 12px; }
     .btn-row-del {
       background: transparent; color: var(--text-sub); padding: 4px 8px;
@@ -458,6 +459,8 @@
       alertFever: "🚨 CẢNH BÁO: THÂN NHIỆT VƯỢT NGƯỠNG!",
       alertNormal: "✅ Thân nhiệt bình thường",
       alertRetry: "⚠️ Kết quả chưa ổn định, vui lòng đo lại",
+      alertLow: "⚠️ Nhiệt độ thấp hơn thân nhiệt, vui lòng đo lại",
+      alertHigh: "⚠️ Nhiệt độ cao bất thường, vui lòng đo lại",
       alertError: "❌ Lỗi đo, vui lòng đo lại",
       confirmClear: "Xóa toàn bộ nhật ký đo trên Đám mây? Không thể khôi phục.",
       thresholdLabel: "🔥 Ngưỡng cảnh báo sốt:",
@@ -487,13 +490,21 @@
       noMatchTable: "Không tìm thấy bản ghi nào khớp với bộ lọc hiện tại",
       tagFever: "🔥 Sốt cao",
       tagNormal: "✨ Bình thường",
+      tagLow: "⚠️ Thấp",
+      tagHigh: "⚠️ Quá cao",
+      tagRetry: "⚠️ Chưa ổn định",
+      tagEnv: "⚠️ Môi trường ngoài khoảng",
       delRowTitle: "Xóa lượt đo này",
       alertEnterName: "Vui lòng nhập tên sinh viên trước khi bấm Lưu!",
       alertSelectToDelete: "Vui lòng chọn một tên sinh viên cần xóa trong danh sách thả xuống!",
       alertNoExport: "Chưa có dữ liệu để xuất!",
       csvHeader: "\uFEFFSTT,Thoi gian,Sinh vien / Nguoi do,Nhiet do (C),Trang thai\n",
       csvFever: "Sot cao",
-      csvNormal: "Binh thuong"
+      csvNormal: "Binh thuong",
+      csvLow: "Thap - do lai",
+      csvHigh: "Qua cao - do lai",
+      csvRetry: "Chua on dinh - do lai",
+      csvEnv: " (moi truong ngoai khoang)"
     },
     en: {
       docTitle: "Online Body Temperature Measurement & Monitoring System",
@@ -517,6 +528,8 @@
       alertFever: "🚨 ALERT: HIGH TEMPERATURE DETECTED!",
       alertNormal: "✅ Normal body temperature",
       alertRetry: "⚠️ Unstable reading, please measure again",
+      alertLow: "⚠️ Below body temperature, please measure again",
+      alertHigh: "⚠️ Abnormally high reading, please measure again",
       alertError: "❌ Measurement error, please measure again",
       confirmClear: "Delete all measurement logs from the Cloud? This cannot be undone.",
       thresholdLabel: "🔥 Fever threshold:",
@@ -546,13 +559,21 @@
       noMatchTable: "No records match the current search/filter",
       tagFever: "🔥 High Fever",
       tagNormal: "✨ Normal",
+      tagLow: "⚠️ Low",
+      tagHigh: "⚠️ Too high",
+      tagRetry: "⚠️ Unstable",
+      tagEnv: "⚠️ Ambient out of range",
       delRowTitle: "Delete this record",
       alertEnterName: "Please enter a student name before saving!",
       alertSelectToDelete: "Please select a student name from the dropdown list to remove!",
       alertNoExport: "No data available to export!",
       csvHeader: "\uFEFFNo.,Time,Student / Person,Temperature (C),Status\n",
       csvFever: "High Fever",
-      csvNormal: "Normal"
+      csvNormal: "Normal",
+      csvLow: "Low - remeasure",
+      csvHigh: "Too high - remeasure",
+      csvRetry: "Unstable - remeasure",
+      csvEnv: " (ambient out of range)"
     }
   };
 
@@ -560,7 +581,7 @@
   let currentTheme = localStorage.getItem(THEME_KEY) || "light";
   let bleDevice = null, bleCharacteristic = null, receiveBuffer = "", historyData = [], isHostStation = false, lastCloudSignature = "";
   let currentPerson = "Xuân Phước", html5QrcodeScanner = null, isScanningQR = false;
-  let filterFeverOnly = false, lastDisplayedTemp = null, lastAlarmRecordId = "";
+  let filterFeverOnly = false, lastDisplayedTemp = null, lastDisplayedNote = "", lastDisplayedEnv = false, lastAlarmRecordId = "";
   let audioCtx = null;
   const SERVICE_UUID = 0xFFE0, CHAR_UUID = 0xFFE1;
   const defaultStudents = ["Xuân Phước", "Minh Nhân", "Gia Phúc", "Khách vãng lai"];
@@ -664,7 +685,7 @@
     document.getElementById("thDel").innerText = t("thDel");
 
     if (lastDisplayedTemp !== null) {
-      updateMainDisplay(lastDisplayedTemp, false);
+      updateMainDisplay(lastDisplayedTemp, false, lastDisplayedNote, lastDisplayedEnv);
     } else {
       document.getElementById("alertText").innerText = t("readyText");
     }
@@ -834,20 +855,29 @@
     document.getElementById('btnDisconnect').style.display = 'none';
   }
 
+  // Kết quả vẫn có số nhưng cần đo lại: "Low", "High", "Retry"; "" là kết quả dùng được.
+  const NOTES = ["Low", "High", "Retry"];
+  function noteFromLine(line) {
+    if (line.includes("Chua on dinh")) return "Retry";
+    if (line.includes("Thap, do lai")) return "Low";
+    if (line.includes("Cao, do lai")) return "High";
+    return "";
+  }
+
   function handleBLEData(event) {
     receiveBuffer += new TextDecoder().decode(event.target.value);
     if (receiveBuffer.includes('\n')) {
       const lines = receiveBuffer.split('\n'); receiveBuffer = lines.pop();
       for (let line of lines) {
         // Chỉ ghi nhận dòng kết quả đo; bỏ qua TEMP,...,RAW (hiệu chuẩn), SANIT,... và phản hồi lệnh.
-        const match = line.match(/(?:Nhiet do|CANH BAO SOT):\s*(\d+(?:\.\d+)?)/);
+        const match = line.match(/(?:Nhiet do|CANH BAO SOT):\s*(-?\d+(?:\.\d+)?)/);
         if (line.includes("Ket qua chua on dinh")) showMeasureProblem("alertRetry");
         else if (line.includes("Loi do nhiet do")) showMeasureProblem("alertError");
         else if (match) {
           const temp = parseFloat(match[1]);
-          if (!isNaN(temp) && temp > 10 && temp < 60) {
+          if (!isNaN(temp)) {
             const nowTs = Date.now();
-            recordAndSync(temp, nowTs, currentPerson);
+            recordAndSync(temp, nowTs, currentPerson, noteFromLine(line), line.includes("[Moi truong]"));
           }
         }
       }
@@ -873,14 +903,14 @@
     }
   }
 
-  async function recordAndSync(temp, timestamp, personName) {
+  async function recordAndSync(temp, timestamp, personName, note = "", env = false) {
     const threshold = parseFloat(document.getElementById('feverThreshold').value) || 38.0;
-    const isFever = temp >= threshold;
+    const isFever = !note && temp >= threshold;
     const timeStr = new Date(timestamp).toLocaleString('vi-VN');
 
     lastAlarmRecordId = `${timestamp}_${temp}`;
-    updateMainDisplay(temp, true);
-    historyData.unshift({ time: timeStr, person: personName, temp: temp.toFixed(1), isFever: isFever, timestamp: timestamp });
+    updateMainDisplay(temp, true, note, env);
+    historyData.unshift({ time: timeStr, person: personName, temp: temp.toFixed(1), isFever: isFever, note: note, env: env, timestamp: timestamp });
     if (historyData.length > 50) historyData.pop();
     renderTable();
     await pushHistoryToCloud();
@@ -904,7 +934,7 @@
           lastAlarmRecordId = recId;
 
           updateCurrentPerson(newest.person || "Khách vãng lai", true);
-          updateMainDisplay(parseFloat(newest.temp), shouldRing);
+          updateMainDisplay(parseFloat(newest.temp), shouldRing, newest.note || "", !!newest.env);
           renderTable();
         }
         document.getElementById('syncTime').innerText = t("cloudSyncedAt") + new Date().toLocaleTimeString('vi-VN');
@@ -928,8 +958,10 @@
     document.getElementById('tempBox').classList.remove("fever-alert-box");
   }
 
-  function updateMainDisplay(temp, triggerAlarmSound = false) {
+  function updateMainDisplay(temp, triggerAlarmSound = false, note = "", env = false) {
     lastDisplayedTemp = temp;
+    lastDisplayedNote = note;
+    lastDisplayedEnv = env;
     const threshold = parseFloat(document.getElementById('feverThreshold').value) || 38.0;
     const isFever = temp >= threshold;
     const tempEl = document.getElementById('tempValue');
@@ -937,7 +969,12 @@
     const tempBoxEl = document.getElementById('tempBox');
 
     tempEl.innerText = temp.toFixed(1) + " °C";
-    if (isFever) {
+    if (note) {
+      tempEl.style.color = "#d97706";
+      alertEl.style.color = "#d97706";
+      alertEl.innerText = t("alert" + note);
+      tempBoxEl.classList.remove("fever-alert-box");
+    } else if (isFever) {
       tempEl.style.color = "var(--fever)";
       alertEl.style.color = "var(--fever)";
       alertEl.innerText = t("alertFever");
@@ -949,6 +986,7 @@
       alertEl.innerText = t("alertNormal");
       tempBoxEl.classList.remove("fever-alert-box");
     }
+    if (env) alertEl.innerText += "\n" + t("tagEnv");
   }
 
   function toggleFeverFilter() {
@@ -994,7 +1032,7 @@
         <td>${escapeHtml(item.time)}</td>
         <td style="color: var(--person-chip-text); font-weight: 700;">${escapeHtml(formatDisplayName(item.person))}</td>
         <td style="font-size: 15px; font-weight: 800;">${escapeHtml(item.temp)} °C</td>
-        <td>${item.isFever ? `<span class="tag-fever">${t("tagFever")}</span>` : `<span class="tag-ok">${t("tagNormal")}</span>`}</td>
+        <td>${NOTES.includes(item.note) ? `<span class="tag-retry">${t("tag" + item.note)}</span>` : item.isFever ? `<span class="tag-fever">${t("tagFever")}</span>` : `<span class="tag-ok">${t("tagNormal")}</span>`}${item.env ? `<br><span class="tag-retry" style="display: inline-block; margin-top: 4px;">${t("tagEnv")}</span>` : ""}</td>
         <td><button class="btn-row-del" onclick="deleteHistoryRow(${item.originalIndex})" title="${t("delRowTitle")}">✕</button></td>
       </tr>
     `).join('');
@@ -1014,7 +1052,7 @@
     if (historyData.length === 0) return alert(t("alertNoExport"));
     let csvContent = t("csvHeader");
     historyData.forEach((item, index) => {
-      csvContent += `${historyData.length - index},"${item.time}","${formatDisplayName(item.person).replace(/"/g, '""')}",${item.temp},${item.isFever ? t("csvFever") : t("csvNormal")}\n`;
+      csvContent += `${historyData.length - index},"${item.time}","${formatDisplayName(item.person).replace(/"/g, '""')}",${item.temp},${NOTES.includes(item.note) ? t("csv" + item.note) : item.isFever ? t("csvFever") : t("csvNormal")}${item.env ? t("csvEnv") : ""}\n`;
     });
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }), link = document.createElement("a");
     link.href = URL.createObjectURL(blob); link.download = currentLang === "en" ? "Temperature_Logs.csv" : "Nhat_ky_do_than_nhiet.csv"; link.click();
