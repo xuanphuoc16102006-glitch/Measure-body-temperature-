@@ -109,7 +109,7 @@ Trước khi thực hiện phép đo, hệ thống cho phép quản lý và gán
 
 - **Chọn nhanh 1 chạm & Danh sách thả xuống:** Tích hợp sẵn danh sách thành viên nhóm (**Xuân Phước**, **Minh Nhân**, **Gia Phúc**, **Khách vãng lai**) để chọn nhanh chỉ với một lần bấm.
 - **Thêm, Xóa & Khôi phục danh bạ tùy chỉnh:** Cho phép nhập mới họ tên/MSSV để lưu vào bộ nhớ trình duyệt (`localStorage`), bấm nút **✕** ngay trên thẻ tên (hoặc nút **🗑️ Xóa tên**) để xóa sinh viên khỏi danh sách, và hỗ trợ nút **🔄 Khôi phục mặc định** khi cần.
-- **Tùy chỉnh ngưỡng cảnh báo sốt trên giao diện:** Cho phép điều chỉnh ngưỡng phân loại sốt ngay trên Web để theo dõi trực quan. Ngưỡng này **chỉ áp dụng trên Web**, không đổi ngưỡng trong thiết bị (dùng lệnh `SET_THRESH`), nên cần đặt hai bên giống nhau.
+- **Chỉnh ngưỡng cảnh báo sốt ngay trên Web:** Khi đã kết nối Bluetooth, nhập ngưỡng (35–40 °C) rồi bấm **Lưu vào máy**. Web gửi lệnh `SET_THRESH`, chờ thiết bị xác nhận và thiết bị lưu vào EEPROM, nên ngưỡng vẫn giữ sau khi tắt nguồn. Khi vừa kết nối, Web tự đọc ngưỡng đang lưu trong thiết bị. Máy chỉ xem từ xa qua Cloud không đổi được ngưỡng của thiết bị.
 
 ## 9. Điểm danh tự động bằng mã QR qua Webcam
 
